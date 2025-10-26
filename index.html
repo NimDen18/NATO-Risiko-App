@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NATO–Russland Risiko • Daily</title>
+<meta name="theme-color" content="#0b1220">
+<style>
+:root{
+  --bg:#0b1220;--card:#121a2a;--ink:#e9eefc;--mut:#9fb1d9;--accent:#57b3ff;
+  --ok:#4cd97b;--mid:#ffb057;--bad:#ff6b6b;
+}
+*{box-sizing:border-box} html,body{height:100%}
+body{margin:0;background:linear-gradient(180deg,#0b1220,#0d1324);color:var(--ink);
+  font:14px/1.45 system-ui,Segoe UI,Roboto,Arial,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:16px}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{margin:0;font-size:20px} .sub{color:var(--mut);font-size:12px}
+button{background:#1a2642;color:var(--ink);border:1px solid #253357;border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer}
+button:hover{background:#20305a}
+.grid{display:grid;gap:12px} .two{grid-template-columns:1fr} @media(min-width:900px){.two{grid-template-columns:1.1fr .9fr}}
+.card{background:var(--card);border:1px solid #23324d;border-radius:16px;padding:14px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.title{font-weight:700;margin-bottom:8px}
+.bars{display:grid;gap:10px}
+.bar{background:#0f172b;border:1px solid #21304a;border-radius:12px;padding:8px 10px}
+.bar-top{display:flex;justify-content:space-between;margin-bottom:6px}
+.bar-label{font-size:12px;color:var(--mut)} .pct{font-weight:700}
+.fill{height:10px;border-radius:6px;background:linear-gradient(90deg,#4cd97b,#57b3ff);width:0%;transition:width .6s}
+.list{display:grid;gap:6px;margin:0;padding-left:18px}
+a{color:#7bc3ff;text-decoration:none} a:hover{text-decoration:underline}
+.small{font-size:12px;color:var(--mut)} footer{opacity:.8;margin-top:14px}
+.sources a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+textarea{width:100%;height:120px;background:#0f172b;color:var(--ink);border:1px solid #21304a;border-radius:10px;padding:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Daily Risiko-Monitor: NATO ↔ Russland</h1>
+      <div class="sub" id="dateline">–</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="refreshBtn">🔄 Aktualisieren</button>
+      <button id="installBtn" style="display:none">⬇️ Installieren</button>
+      <button id="notifyBtn">🔔 Erinnerung 9:00</button>
+    </div>
+  </header>
+
+  <section class="grid two">
+    <div class="card">
+      <div class="title">Wahrscheinlichkeiten (Fortschrittsbalken)</div>
+      <div class="bars" id="bars"></div>
+      <div class="small" id="just">Heuristik: Basiswerte + Signalwörter aus aktuellen Überschriften (letzte 72 h).</div>
+    </div>
+    <div class="card">
+      <div class="title">Heute im Blick</div>
+      <ul class="list" id="brief"></ul>
+      <div class="small">Quelle: Live-Feeds unten • Beta-Modell, bitte Originalmeldungen prüfen.</div>
+    </div>
+  </section>
+
+  <section class="grid" style="grid-template-columns:1fr;gap:12px;margin-top:12px">
+    <div class="card">
+      <div class="title">⚠ Eskalatoren</div>
+      <ul class="list" id="escalators"></ul>
+    </div>
+    <div class="card">
+      <div class="title">🛡 De-Eskalatoren</div>
+      <ul class="list" id="deescalators"></ul>
+    </div>
+    <div class="card sources">
+      <div class="title">🔗 Quellen (Top-Treffer heute)</div>
+      <div id="sources"></div>
+    </div>
+    <div class="card">
+      <div class="title">Feeds (bearbeitbar)</div>
+      <div class="small">Je Zeile eine URL (RSS/HTML). CORS-Sperren werden via AllOrigins (read-only Proxy) umgangen.</div>
+      <textarea id="feedsBox"></textarea>
+      <div class="small" id="saveStatus" style="margin-top:6px"></div>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button id="saveFeeds">💾 Speichern</button>
+        <button id="resetFeeds">↩️ Standard</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="small">
+    Client-seitige PWA. Für echte Hintergrund-Pushes wäre ein Server nötig; diese App erinnert lokal und lädt beim Öffnen neu.
+  </footer>
+</div>
+
+<script>
+// ---------- PWA (Manifest + Service Worker, inline) ----------
+(function(){
+  const manifest = {
+    name:"NATO–Russland Risiko Daily", short_name:"Risiko Daily",
+    start_url:".", display:"standalone",
+    background_color:"#0b1220", theme_color:"#0b1220",
+    icons:[{src:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAYAAAB49lTQAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAPUlEQVR42mNgGAWjYBSMglEwCkY0iB8YzH8GQxkYjYQ0mBqgYk5b+J8yGgQ0eUwWgYw0hBmCzQ0QgAABm6gQ1wF2qzQAAAABJRU5ErkJggg==",sizes:"64x64",type:"image/png"}]
+  };
+  const mURL = URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:'application/json'}));
+  const link=document.createElement('link'); link.rel='manifest'; link.href=mURL; document.head.appendChild(link);
+
+  const swCode = `
+    const CACHE='risk-pwa-v1';
+    self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./'])))});
+    self.addEventListener('fetch',e=>{
+      if(e.request.method!=='GET') return;
+      e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{
+        const copy=res.clone(); caches.open(CACHE).then(c=>c.put(e.request,copy)); return res;
+      })).catch(()=>caches.match('./')));
+    });
+  `;
+  if('serviceWorker' in navigator){
+    const url = URL.createObjectURL(new Blob([swCode],{type:'text/javascript'}));
+    navigator.serviceWorker.register(url);
+  }
+})();
+
+// ---------- State ----------
+const dateFmt = new Intl.DateTimeFormat('de-DE',{dateStyle:'full',timeStyle:'short',timeZone:'Europe/Berlin'});
+document.getElementById('dateline').textContent = dateFmt.format(new Date());
+
+const defaultFeeds = [
+  'https://api.allorigins.win/raw?url='+encodeURIComponent('https://feeds.bbci.co.uk/news/world/europe/rss.xml'),
+  'https://api.allorigins.win/raw?url='+encodeURIComponent('https://www.reuters.com/world/europe/rss'),
+  'https://api.allorigins.win/raw?url='+encodeURIComponent('https://www.nato.int/cps/en/natohq/news_rss.htm'),
+  'https://api.allorigins.win/raw?url='+encodeURIComponent('https://www.euractiv.com/section/politics-security/feed/')
+];
+
+const BASE = { kin12:20, kin3y:32, war12:8, war3y:15, nuke12:2, nuke3y:5 };
+let model = {...BASE};
+
+// ---------- UI ----------
+const barsEl = document.getElementById('bars');
+const briefEl = document.getElementById('brief');
+const escEl = document.getElementById('escalators');
+const deescEl = document.getElementById('deescalators');
+const srcEl = document.getElementById('sources');
+const feedsBox = document.getElementById('feedsBox');
+const saveStatus = document.getElementById('saveStatus');
+
+function renderBars(m){
+  const items = [
+    ['12 Mon (kinetisch)','kin12'], ['3 J (kinetisch)','kin3y'],
+    ['12 Mon (Art. 5 Großkrieg)','war12'], ['3 J (Art. 5 Großkrieg)','war3y'],
+    ['12 Mon (nuklear)','nuke12'], ['3 J (nuklear)','nuke3y']
+  ];
+  barsEl.innerHTML='';
+  for(const [label,key] of items){
+    const v = Math.max(0,Math.min(100,Math.round(m[key])));
+    const div = document.createElement('div'); div.className='bar';
+    div.innerHTML = `
+      <div class="bar-top"><div class="bar-label">${label}</div><div class="pct">${v}%</div></div>
+      <div class="fill" style="width:${v}%"></div>`;
+    barsEl.appendChild(div);
+  }
+}
+
+function setList(el, arr){ el.innerHTML = arr.map(x=>`<li>${x}</li>`).join(''); }
+function setSources(arr){ srcEl.innerHTML = arr.slice(0,6).map(a=>`<a target="_blank" rel="noopener" href="${a.link}">• ${a.title}</a>`).join(''); }
+
+// ---------- Fetch & Heuristik ----------
+async function getText(url){ const r=await fetch(url); if(!r.ok) throw new Error(r.status); return r.text(); }
+function parseRSS(xml){
+  const doc = new DOMParser().parseFromString(xml,'text/xml');
+  const nodes = [...doc.querySelectorAll('item, entry')];
+  return nodes.map(n=>({
+    title: (n.querySelector('title')||{}).textContent?.trim()||'',
+    link: n.querySelector('link')?.getAttribute('href') || n.querySelector('link')?.textContent || '',
+    date: (n.querySelector('pubDate, updated, published')||{}).textContent||''
+  }));
+}
+function extractArticles(txt){
+  const items = parseRSS(txt);
+  if(items.length) return items;
+  const doc = new DOMParser().parseFromString(txt,'text/html');
+  const a=[...doc.querySelectorAll('a[href]')].filter(x=>/nato|reuters|apnews|bbc|euractiv|guardian/i.test(x.href));
+  return a.slice(0,12).map(x=>({title:x.textContent.trim(),link:x.href,date:''}));
+}
+
+function scoreAndAdjust(articles){
+  // einfache Keyword-Heuristik (case-insensitive)
+  const K = (s)=>(s||'').toLowerCase();
+  let sKin=0, sArt5=0, sNuke=0;
+  const hits = {air:0,drone:0,art4:0,nuke:0,ex:0};
+
+  for(const a of articles){
+    const t = K(a.title);
+    if(/airspace|verletzung|incursion|mig|su-|baltic|kaliningrad/.test(t)){ sKin+=1; hits.air++; }
+    if(/drone|drohne|uav|shahed|incursion/.test(t)){ sKin+=1; hits.drone++; }
+    if(/article 4|artikel 4/.test(t)){ sArt5+=1; hits.art4++; }
+    if(/nuclear|nuklear|tactical nuclear|steadfast noon/.test(t)){ sNuke+=1; hits.nuke++; }
+    if(/zapad|exercise|manöver|mobilization|mobilisierung/.test(t)){ sArt5+=0.5; hits.ex++; }
+  }
+
+  // Anpassungen (klein, additiv & gedeckelt)
+  const m={...BASE};
+  m.kin12 += Math.min(8, 2*sKin);
+  m.kin3y += Math.min(10, 2*sKin + sArt5);
+  m.war12 += Math.min(7, 1.5*sArt5);
+  m.war3y += Math.min(8, 1.2*sArt5 + 0.5*sKin);
+  m.nuke12 += Math.min(3, 1*sNuke);
+  m.nuke3y += Math.min(4, 1.5*sNuke);
+
+  // Glättung/Bounds
+  for(const k of Object.keys(m)) m[k] = Math.max(0, Math.min(95, m[k]));
+  return {m, hits};
+}
+
+async function refresh(){
+  const feeds = JSON.parse(localStorage.getItem('feeds')||'null') || defaultFeeds;
+  const all=[];
+  for(const u of feeds){
+    try{ const txt = await getText(u); all.push(...extractArticles(txt)); } catch(_){}
+  }
+  // einfache Dedup
+  const seen=new Set(); const arts=[];
+  for(const a of all){
+    const key=(a.title||'').slice(0,120);
+    if(!a.title || seen.has(key)) continue;
+    seen.add(key); arts.push(a);
+  }
+
+  const {m,hits} = scoreAndAdjust(arts);
+  model=m; renderBars(model);
+
+  // Kurzer Brief – Top 3
+  const keyArts = arts.filter(a=>{
+    const t=a.title.toLowerCase();
+    return /airspace|article 4|drone|incursion|mig|zapad|steadfast/.test(t);
+  }).slice(0,3);
+  briefEl.innerHTML = keyArts.map(a=>`<li>${a.title.replace(/&/g,'&amp;')} — <a href="${a.link}" target="_blank" rel="noopener">Quelle</a></li>`).join('') || '<li>Keine frischen Schlüsselmeldungen gefunden.</li>';
+
+  // Eskalatoren/De-Eskalatoren (statisch+Signale)
+  const esk = [];
+  if(hits.drone) esk.push('Drohnen-Incursions über NATO-Gebiet (Polen/Rumänien/Baltikum)');
+  if(hits.air) esk.push('Luftraumverletzungen (MiG/Su, Transponder aus, Funkkontakt verweigert)');
+  if(hits.art4) esk.push('Artikel-4-Konsultationen nach Vorfällen');
+  esk.push('Großmanöver nahe NATO-Grenzen (z. B. Zapad)');
+  setList(escEl, esk.slice(0,5));
+
+  const de = [
+    'NATO-Abschreckung & Luftpolizei (Abfangen statt Schusswechsel)',
+    'Koordinierte Luft-/Drohnenabwehr & gemeinsame Lagebilder',
+    'Diplomatische Kanäle, klare Kommunikation der roten Linien'
+  ];
+  setList(deescEl, de);
+
+  setSources(arts);
+}
+
+renderBars(model);
+
+// ---------- Feeds UI ----------
+function loadFeedsUI(){
+  const f = JSON.parse(localStorage.getItem('feeds')||'null') || defaultFeeds;
+  feedsBox.value = f.join('\n').replace(/https:\/\/api\.allorigins\.win\/raw\?url=/g,'');
+}
+loadFeedsUI();
+
+document.getElementById('saveFeeds').onclick=()=>{
+  const lines = feedsBox.value.split('\n').map(s=>s.trim()).filter(Boolean)
+    .map(u=> u.startsWith('https://api.allorigins.win/raw?url=') ? u
+          : 'https://api.allorigins.win/raw?url='+encodeURIComponent(u));
+  localStorage.setItem('feeds', JSON.stringify(lines));
+  saveStatus.textContent='Gespeichert. Lade neu…';
+  refresh().then(()=>saveStatus.textContent='Gespeichert ✔︎').catch(()=>saveStatus.textContent='Gespeichert (aber Laden fehlgeschlagen)'); };
+
+document.getElementById('resetFeeds').onclick=()=>{
+  localStorage.removeItem('feeds'); loadFeedsUI(); saveStatus.textContent='Auf Standard zurückgesetzt';
+};
+
+// ---------- Buttons ----------
+document.getElementById('refreshBtn').onclick=refresh;
+
+// Install-Prompt
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',(e)=>{ e.preventDefault(); deferredPrompt=e; document.getElementById('installBtn').style.display='inline-block';});
+document.getElementById('installBtn').onclick=async ()=>{
+  if(!deferredPrompt) return; deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null;
+  document.getElementById('installBtn').style.display='none';
+};
+
+// Lokale tägliche Erinnerung (wenn App offen)
+document.getElementById('notifyBtn').onclick=async ()=>{
+  if(!('Notification' in window)) return alert('Benachrichtigungen nicht unterstützt.');
+  const perm = await Notification.requestPermission();
+  if(perm!=='granted') return;
+  localStorage.setItem('remind9','1');
+  alert('Erinnerung aktiv: Täglich 09:00 (lokal). App muss zumindest ab und zu geöffnet sein.');
+};
+function scheduleReminder(){
+  if(!localStorage.getItem('remind9') || !('Notification' in window) || Notification.permission!=='granted') return;
+  const now = new Date(); const target = new Date();
+  target.setHours(9,0,0,0);
+  if(now>target) target.setDate(target.getDate()+1);
+  const ms = target-now;
+  setTimeout(()=>{
+    new Notification('Risiko-Monitor', { body:'Neues Tages-Update abrufen 🔄', icon:'' });
+    scheduleReminder();
+  }, Math.min(ms, 24*3600*1000));
+}
+scheduleReminder();
+
+// Auto-Refresh beim Start
+refresh().catch(()=>{ /* still render baseline */ });
+</script>
+</body>
+</html>
